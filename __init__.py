@@ -16,10 +16,11 @@ from providers import register_provider
 from providers.base import LazyHeaders, ProviderProfile
 
 DEFAULT_BASE_URL = "https://router-api.0g.ai/v1"
-# Hermes reads the key from env_vars in order (ZG_API_KEY, then the older OG_API_KEY), but takes only
-# the first URL-shaped entry as the base URL override (ZG_BASE_URL). The older OG_BASE_URL is honoured
-# here, as the profile's own base URL, so a setup made before the rename keeps pointing where it did.
-# Read the way Hermes reads its own variables: $HERMES_HOME/.env first, then the process environment.
+# Hermes reads ZG_API_KEY and ZG_BASE_URL itself (env_vars below), so its setup and error messages
+# name only those. The older OG_API_KEY and OG_BASE_URL are still honoured here, so a setup made before
+# the rename keeps working: OG_BASE_URL as the profile's own base URL, OG_API_KEY through
+# resolve_api_key_secret. Both are read the way Hermes reads its own variables: $HERMES_HOME/.env
+# first, then the process environment.
 try:
     from hermes_cli.config import get_env_value_prefer_dotenv as _env
 except ImportError:  # older Hermes
@@ -90,6 +91,14 @@ _catalog = _Catalog()
 class ZeroGProfile(ProviderProfile):
     """Model list, context lengths and reasoning controls from 0G's public catalog."""
 
+    def resolve_api_key_secret(self) -> tuple[str, str] | None:
+        # ZG_API_KEY set: None hands resolution to Hermes, which reads it. Only when it is missing does
+        # the older OG_API_KEY answer; with neither, Hermes reports the missing ZG_API_KEY.
+        if (_env("ZG_API_KEY") or "").strip():
+            return None
+        legacy = (_env("OG_API_KEY") or "").strip()
+        return (legacy, "env:OG_API_KEY") if legacy else None
+
     def fetch_models(self, *, api_key: str | None = None, base_url: str | None = None, timeout: float = 8.0):
         models = _catalog.load(base_url or self.base_url)
         return sorted(models) or None
@@ -120,7 +129,7 @@ zerog = ZeroGProfile(
     display_name="0G Private Computer",
     description="0G Private Computer — one API key for open and frontier models, with TEE-verified options",
     signup_url="https://pc.0g.ai",
-    env_vars=("ZG_API_KEY", "OG_API_KEY", "ZG_BASE_URL"),
+    env_vars=("ZG_API_KEY", "ZG_BASE_URL"),
     base_url=BASE_URL,
     auth_type="api_key",
     default_headers=_HEADERS,
