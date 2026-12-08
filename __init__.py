@@ -1,9 +1,11 @@
 """0G Private Computer provider profile: every chat model 0G's router serves, sent as OpenAI chat
-completions to https://router-api.0g.ai/v1 with an OG_API_KEY from https://pc.0g.ai."""
+completions to https://router-api.0g.ai/v1 with a ZG_API_KEY from https://pc.0g.ai (the older
+OG_API_KEY still works)."""
 
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 import urllib.request
@@ -13,7 +15,17 @@ from hermes_cli.version_info import hermes_user_agent
 from providers import register_provider
 from providers.base import LazyHeaders, ProviderProfile
 
-BASE_URL = "https://router-api.0g.ai/v1"
+DEFAULT_BASE_URL = "https://router-api.0g.ai/v1"
+# Hermes reads ZG_API_KEY and ZG_BASE_URL itself (env_vars below), so its setup and error messages
+# name only those. The older OG_API_KEY and OG_BASE_URL are still honoured here, so a setup made before
+# the rename keeps working: OG_BASE_URL as the profile's own base URL, OG_API_KEY through
+# resolve_api_key_secret. Both are read the way Hermes reads its own variables: $HERMES_HOME/.env
+# first, then the process environment.
+try:
+    from hermes_cli.config import get_env_value_prefer_dotenv as _env
+except ImportError:  # older Hermes
+    _env = os.environ.get
+BASE_URL = ((_env("OG_BASE_URL") or "").strip() or DEFAULT_BASE_URL).rstrip("/")
 # The catalog is public (no key). One fetch per process, on the first request that needs it; a
 # failed fetch is retried after this long, so an unreachable router costs one short wait per window.
 _CATALOG_TIMEOUT = 3.0
@@ -79,6 +91,14 @@ _catalog = _Catalog()
 class ZeroGProfile(ProviderProfile):
     """Model list, context lengths and reasoning controls from 0G's public catalog."""
 
+    def resolve_api_key_secret(self) -> tuple[str, str] | None:
+        # ZG_API_KEY set: None hands resolution to Hermes, which reads it. Only when it is missing does
+        # the older OG_API_KEY answer; with neither, Hermes reports the missing ZG_API_KEY.
+        if (_env("ZG_API_KEY") or "").strip():
+            return None
+        legacy = (_env("OG_API_KEY") or "").strip()
+        return (legacy, "env:OG_API_KEY") if legacy else None
+
     def fetch_models(self, *, api_key: str | None = None, base_url: str | None = None, timeout: float = 8.0):
         models = _catalog.load(base_url or self.base_url)
         return sorted(models) or None
@@ -109,7 +129,7 @@ zerog = ZeroGProfile(
     display_name="0G Private Computer",
     description="0G Private Computer — one API key for open and frontier models, with TEE-verified options",
     signup_url="https://pc.0g.ai",
-    env_vars=("OG_API_KEY", "OG_BASE_URL"),
+    env_vars=("ZG_API_KEY", "ZG_BASE_URL"),
     base_url=BASE_URL,
     auth_type="api_key",
     default_headers=_HEADERS,

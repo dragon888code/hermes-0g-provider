@@ -8,7 +8,7 @@ completions to `https://router-api.0g.ai/v1`.
 
 ```sh
 hermes plugins install 0g-provider       # from the Hermes plugin catalog, once listed
-export OG_API_KEY=sk-...                  # an API key from https://pc.0g.ai
+export ZG_API_KEY=sk-...                  # an API key from https://pc.0g.ai
 hermes model                              # pick "0G Private Computer", then a model
 ```
 
@@ -27,14 +27,17 @@ into a conversation.
 - Requests carry Hermes's attribution headers: `X-Title: Hermes Agent` and
   `HTTP-Referer: https://hermes-agent.nousresearch.com`.
 
-`OG_BASE_URL` points it at another 0G router, e.g. staging (`https://router-api-staging.0g.ai/v1`).
+`ZG_BASE_URL` points it at another 0G router, e.g. staging (`https://router-api-staging.0g.ai/v1`).
+
+Before 0.2.0 the variables were `OG_API_KEY` and `OG_BASE_URL`. Both still work; when both names
+are set, the `ZG_` one wins.
 
 ## Disclosure
 
 - Registers one model provider and nothing else: no tools, hooks, middleware, commands or
   background processes.
-- Network: inference requests go to `router-api.0g.ai` (or `OG_BASE_URL`) through Hermes's own
-  client with `OG_API_KEY`, which Hermes reads. The plugin itself makes one unauthenticated
+- Network: inference requests go to `router-api.0g.ai` (or `ZG_BASE_URL`) through Hermes's own
+  client with `ZG_API_KEY`, which Hermes reads. The plugin itself makes one unauthenticated
   `GET /v1/models` per process to read the public model catalog, and retries it at most every
   10 minutes if it fails.
 - Reads and writes no files; stores no credentials.
