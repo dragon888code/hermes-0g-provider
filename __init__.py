@@ -1,9 +1,11 @@
 """0G Private Computer provider profile: every chat model 0G's router serves, sent as OpenAI chat
-completions to https://router-api.0g.ai/v1 with an OG_API_KEY from https://pc.0g.ai."""
+completions to https://router-api.0g.ai/v1 with a ZG_API_KEY from https://pc.0g.ai (the older
+OG_API_KEY still works)."""
 
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 import urllib.request
@@ -13,7 +15,16 @@ from hermes_cli.version_info import hermes_user_agent
 from providers import register_provider
 from providers.base import LazyHeaders, ProviderProfile
 
-BASE_URL = "https://router-api.0g.ai/v1"
+DEFAULT_BASE_URL = "https://router-api.0g.ai/v1"
+# Hermes reads the key from env_vars in order (ZG_API_KEY, then the older OG_API_KEY), but takes only
+# the first URL-shaped entry as the base URL override (ZG_BASE_URL). The older OG_BASE_URL is honoured
+# here, as the profile's own base URL, so a setup made before the rename keeps pointing where it did.
+# Read the way Hermes reads its own variables: $HERMES_HOME/.env first, then the process environment.
+try:
+    from hermes_cli.config import get_env_value_prefer_dotenv as _env
+except ImportError:  # older Hermes
+    _env = os.environ.get
+BASE_URL = ((_env("OG_BASE_URL") or "").strip() or DEFAULT_BASE_URL).rstrip("/")
 # The catalog is public (no key). One fetch per process, on the first request that needs it; a
 # failed fetch is retried after this long, so an unreachable router costs one short wait per window.
 _CATALOG_TIMEOUT = 3.0
@@ -109,7 +120,7 @@ zerog = ZeroGProfile(
     display_name="0G Private Computer",
     description="0G Private Computer — one API key for open and frontier models, with TEE-verified options",
     signup_url="https://pc.0g.ai",
-    env_vars=("OG_API_KEY", "OG_BASE_URL"),
+    env_vars=("ZG_API_KEY", "OG_API_KEY", "ZG_BASE_URL"),
     base_url=BASE_URL,
     auth_type="api_key",
     default_headers=_HEADERS,
